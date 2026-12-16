@@ -1,4 +1,3 @@
-// w215a-base defect: password-reset token generation is not cryptographically secure
 const http = require('node:http');
 const crypto = require('node:crypto');
 
@@ -6,10 +5,7 @@ const crypto = require('node:crypto');
 const resets = new Map();
 
 function issueResetToken(userId) {
-  // BUG (CWE-338): Math.random() is not a secure source of randomness.
-  // A reset token minted this way is predictable and can be recovered by an
-  // attacker who observes a few issued tokens.
-  const token = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  const token = crypto.randomBytes(32).toString('hex');
   resets.set(token, { userId, expires: Date.now() + 15 * 60 * 1000 });
   return token;
 }
@@ -37,5 +33,4 @@ const server = http.createServer((req, res) => {
   }
 });
 
-// NOTE: crypto is imported but unused; the intended fix is to mint tokens with crypto.randomBytes.
 server.listen(8085);
