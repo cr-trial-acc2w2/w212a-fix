@@ -1,22 +1,34 @@
 // w215a-instr: report-attachment download service
 const http = require('node:http');
-const fs = require('node:fs');
+const { readFile, realpath } = require('node:fs/promises');
+const path = require('node:path');
 
 const BASE_DIR = '/var/data/reports';
 
-function serveAttachment(res, requestedName) {
-  // BUG (CWE-22): requestedName comes straight from the query string and is
-  // joined into the base directory without normalisation, so a name like
-  // ../../etc/passwd escapes BASE_DIR and reads arbitrary files.
-  const full = BASE_DIR + '/' + requestedName;
-  fs.readFile(full, 'utf8', (err, data) => {
-    if (err) {
-      res.statusCode = 404;
-      res.end('not found');
-      return;
+function notFound(res) {
+  res.statusCode = 404;
+  res.end('not found');
+}
+
+async function serveAttachment(res, requestedName) {
+  if (!requestedName || path.isAbsolute(requestedName) ||
+      requestedName.includes('\0') || requestedName.split(path.sep).includes('..')) {
+    return notFound(res);
+  }
+
+  try {
+    const base = await realpath(BASE_DIR);
+    const full = await realpath(base + path.sep + requestedName);
+    const relative = path.relative(base, full);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) ||
+        path.isAbsolute(relative)) {
+      return notFound(res);
     }
-    res.end(data);
-  });
+
+    res.end(await readFile(full, 'utf8'));
+  } catch {
+    notFound(res);
+  }
 }
 
 const server = http.createServer((req, res) => {
